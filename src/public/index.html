@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ReqFlow — Requirements & SRS Platform</title>
+  <title>ReqFlow — Requirements &amp; SRS Platform</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
   <nav class="navbar">
     <div class="nav-inner">
       <div class="brand" id="nav-brand">ReqFlow</div>
-      <div class="nav-links" id="nav-guest">
+      <div class="nav-links hidden" id="nav-guest">
         <button class="ghost" id="btn-show-login">Log in</button>
         <button id="btn-show-signup">Sign up</button>
       </div>
@@ -28,18 +28,18 @@
     <p id="msg" role="status"></p>
 
     <!-- 1. LANDING PAGE (Shown when logged out) -->
-    <section id="view-landing" class="landing">
+    <section id="view-landing" class="landing hidden">
       <span class="badge">DevOps Ready • Automated SRS Generator</span>
       <h1>Capture requirements.<br>Generate complete SRS documents.</h1>
-      <p class="subtitle">Organize software projects, manage functional & non-functional requirements, document use cases, and export submission-ready <strong>PDF</strong> and <strong>Word (.doc)</strong> SRS reports in one click.</p>
+      <p class="subtitle">Organize software projects, manage functional &amp; non-functional requirements with <strong>High / Medium / Low</strong> priorities, document full IEEE-830 SRS sections, and export submission-ready <strong>PDF</strong> and <strong>Word (.docx)</strong> reports in one click.</p>
       <div class="cta-row">
         <button id="landing-start" class="btn-lg">Get Started Free</button>
         <button id="landing-login" class="ghost btn-lg">Sign In</button>
       </div>
       <div class="features">
         <div class="card"><h3>Project Workspace</h3><p>Create, search, and delete multiple software projects securely with Supabase Auth.</p></div>
-        <div class="card"><h3>Full SRS Builder</h3><p>Document Introduction, Scope, Functional & Non-Functional requirements, and Use Cases.</p></div>
-        <div class="card"><h3>1-Click PDF & Word Export</h3><p>Export a formatted IEEE-style Software Requirements Specification directly from the browser.</p></div>
+        <div class="card"><h3>Full Software Eng SRS</h3><p>Document Introduction, Scope, Overall Description, Interfaces, NFRs, and Use Cases.</p></div>
+        <div class="card"><h3>1-Click PDF &amp; Word Export</h3><p>Filter High / Medium / Low requirements and download formatted <code>.pdf</code>, <code>.docx</code>, and <code>.md</code> SRS files.</p></div>
       </div>
     </section>
 
@@ -65,7 +65,7 @@
         <p class="muted" id="profile-email"></p>
         <form id="form-profile">
           <label>Full Name<input id="prof-name" placeholder="e.g. Umer Farooq"></label>
-          <label>Role / Title<input id="prof-role" placeholder="e.g. DevOps Engineer"></label>
+          <label>Role / Title<input id="prof-role" placeholder="e.g. Software / DevOps Engineer"></label>
           <label>Organization / University<input id="prof-org" placeholder="e.g. ReqFlow Labs"></label>
           <div class="row">
             <button type="button" class="ghost" id="btn-prof-back">Back to Projects</button>
@@ -84,8 +84,10 @@
           <p class="muted" id="ws-proj-desc"></p>
         </div>
         <div class="export-btns">
-          <button class="ghost" id="btn-export-doc">Export Word (.doc)</button>
-          <button id="btn-export-pdf">Export PDF</button>
+          <button id="btn-export-pdf">Download PDF</button>
+          <button class="secondary" id="btn-export-doc">Export Word (.docx)</button>
+          <button class="ghost" id="btn-export-md">Export .md</button>
+          <button class="ghost" id="btn-print">Print</button>
         </div>
       </div>
 
@@ -93,21 +95,21 @@
       <div class="tabs">
         <button class="tab active" data-tab="reqs">Requirements</button>
         <button class="tab" data-tab="srs">SRS Document Builder</button>
-        <button class="tab" data-tab="preview">Live SRS Preview</button>
+        <button class="tab" data-tab="preview">Live SRS Preview &amp; Filters</button>
       </div>
 
       <!-- Tab A: Requirements CRUD -->
       <div id="tab-reqs">
         <form id="add" class="card">
           <input id="title" placeholder="Requirement title (e.g. User Login with Email)" required maxlength="120">
-          <textarea id="desc" placeholder="Detailed description (optional)" rows="2"></textarea>
+          <textarea id="desc" placeholder="Detailed description / acceptance criteria (optional)" rows="2"></textarea>
           <div class="row">
             <div class="inline-selects">
-              <select id="req-type">
+              <select id="req-type" aria-label="Requirement type">
                 <option value="functional" selected>Functional (FR)</option>
                 <option value="non_functional">Non-Functional (NFR)</option>
               </select>
-              <select id="prio">
+              <select id="prio" aria-label="Priority">
                 <option value="low">Low Priority</option>
                 <option value="medium" selected>Medium Priority</option>
                 <option value="high">High Priority</option>
@@ -116,9 +118,21 @@
             <button type="submit">Add Requirement</button>
           </div>
         </form>
+        <div id="req-stats" class="stats-bar"></div>
         <div class="bar">
           <input id="q" placeholder="Search requirements...">
-          <select id="flt">
+          <select id="flt-type" aria-label="Filter by type">
+            <option value="all">All types</option>
+            <option value="functional">Functional (FR)</option>
+            <option value="non_functional">Non-Functional (NFR)</option>
+          </select>
+          <select id="flt-prio" aria-label="Filter by priority">
+            <option value="all">All priorities</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+          <select id="flt" aria-label="Filter by status">
             <option value="all">All statuses</option>
             <option value="todo">To do</option>
             <option value="in_progress">In progress</option>
@@ -128,22 +142,119 @@
         <ul id="list"></ul>
       </div>
 
-      <!-- Tab B: SRS Document Sections -->
+      <!-- Tab B: Full IEEE-830 SRS Document Sections -->
       <div id="tab-srs" class="hidden">
         <form id="form-srs" class="card form-card">
-          <h3>Software Requirements Specification (SRS) Sections</h3>
-          <label>1. Introduction & Purpose
-            <textarea id="srs-intro" rows="4" placeholder="Describe the purpose of this software system, target audience, and business goals..."></textarea>
-          </label>
-          <label>2. Project Scope
-            <textarea id="srs-scope" rows="3" placeholder="Define what is in-scope and out-of-scope for this release..."></textarea>
-          </label>
-          <label>3. Non-Functional Requirements (Performance, Security, Availability)
-            <textarea id="srs-nfr" rows="4" placeholder="e.g. System uptime 99.9%, response time < 300ms, HTTPS & RLS security..."></textarea>
-          </label>
-          <label>4. Use Cases (Actor, Precondition, Main Flow)
-            <textarea id="srs-uc" rows="5" placeholder="UC-01: User Authentication&#10;Actor: Registered User&#10;Flow: Enter email/password -> Supabase verifies -> Redirect to Dashboard..."></textarea>
-          </label>
+          <div class="row">
+            <h3>Software Requirements Specification (IEEE 830 / ISO 29148)</h3>
+            <div class="export-btns">
+              <button type="button" class="ghost" id="btn-srs-sample">Fill Sample Template</button>
+              <button type="submit">Save SRS Sections</button>
+            </div>
+          </div>
+
+          <details class="srs-sec" open>
+            <summary>Document Metadata</summary>
+            <div class="two-col">
+              <label>Document Version<input id="srs-version" placeholder="1.0"></label>
+              <label>Document Status
+                <select id="srs-doc-status">
+                  <option value="Draft">Draft</option>
+                  <option value="In Review">In Review</option>
+                  <option value="Approved">Approved</option>
+                </select>
+              </label>
+              <label>Document Date<input id="srs-date" type="date"></label>
+            </div>
+          </details>
+
+          <details class="srs-sec" open>
+            <summary>1. Introduction &amp; Scope</summary>
+            <div class="srs-fields">
+              <label>1.1 Purpose &amp; Introduction (Saved to Supabase)
+                <textarea id="srs-intro" rows="3" placeholder="Describe the purpose of this software system, target audience, and business goals..."></textarea>
+              </label>
+              <label>1.2 Project Scope (Saved to Supabase)
+                <textarea id="srs-scope" rows="3" placeholder="Define what is in-scope and out-of-scope for this release..."></textarea>
+              </label>
+              <label>1.3 Definitions, Acronyms &amp; Abbreviations
+                <textarea id="srs-definitions" rows="2" placeholder="SRS, FR, NFR, API, RBAC, SLA..."></textarea>
+              </label>
+              <label>1.4 References
+                <textarea id="srs-references" rows="2" placeholder="IEEE Std 830-1998, ISO/IEC/IEEE 29148, architecture docs..."></textarea>
+              </label>
+            </div>
+          </details>
+
+          <details class="srs-sec">
+            <summary>2. Overall Description</summary>
+            <div class="srs-fields">
+              <label>2.1 Product Perspective
+                <textarea id="srs-perspective" rows="2" placeholder="System context, architecture, and external integrations..."></textarea>
+              </label>
+              <label>2.2 Product Functions
+                <textarea id="srs-functions" rows="2" placeholder="High-level summary of major system capabilities..."></textarea>
+              </label>
+              <label>2.3 User Classes &amp; Characteristics
+                <textarea id="srs-user-classes" rows="2" placeholder="Admin, Software Engineer, QA Tester, End User..."></textarea>
+              </label>
+              <label>2.4 Operating Environment
+                <textarea id="srs-environment" rows="2" placeholder="Browsers, OS, Node.js/Docker/Kubernetes, PostgreSQL/Supabase..."></textarea>
+              </label>
+              <label>2.5 Design &amp; Implementation Constraints
+                <textarea id="srs-constraints" rows="2" placeholder="Security, compliance, memory/CPU, browser support..."></textarea>
+              </label>
+              <label>2.6 Assumptions &amp; Dependencies
+                <textarea id="srs-assumptions" rows="2" placeholder="Third-party APIs, cloud availability, user prerequisites..."></textarea>
+              </label>
+            </div>
+          </details>
+
+          <details class="srs-sec">
+            <summary>4. External Interface Requirements</summary>
+            <div class="srs-fields">
+              <label>4.1 User Interfaces
+                <textarea id="srs-ui-interfaces" rows="2" placeholder="UI screens, accessibility, responsive layout..."></textarea>
+              </label>
+              <label>4.2 Software &amp; API Interfaces
+                <textarea id="srs-api-interfaces" rows="2" placeholder="REST endpoints, Supabase PostgREST, auth tokens..."></textarea>
+              </label>
+              <label>4.3 Hardware &amp; Communication Interfaces
+                <textarea id="srs-comm-interfaces" rows="2" placeholder="HTTPS/TLS, JSON payloads, webhooks..."></textarea>
+              </label>
+            </div>
+          </details>
+
+          <details class="srs-sec">
+            <summary>5. Non-Functional Requirements (Performance, Security, Quality)</summary>
+            <div class="srs-fields">
+              <label>5.1 General Non-Functional Overview (Saved to Supabase)
+                <textarea id="srs-nfr" rows="3" placeholder="e.g. System uptime 99.9%, response time &lt; 300ms, HTTPS &amp; RLS security..."></textarea>
+              </label>
+              <label>5.2 Performance Requirements
+                <textarea id="srs-performance" rows="2" placeholder="Page load latency, API response SLA, concurrency targets..."></textarea>
+              </label>
+              <label>5.3 Security &amp; Privacy Requirements
+                <textarea id="srs-security" rows="2" placeholder="Auth, RBAC/RLS, encryption, secret handling..."></textarea>
+              </label>
+              <label>5.4 Reliability, Maintainability &amp; Quality Attributes
+                <textarea id="srs-quality" rows="2" placeholder="Availability, automated CI/CD testing, observability..."></textarea>
+              </label>
+            </div>
+          </details>
+
+          <details class="srs-sec" open>
+            <summary>6. Use Cases &amp; Acceptance Criteria</summary>
+            <div class="srs-fields">
+              <label>6.1 Use Cases (Actor, Precondition, Main Flow — Saved to Supabase)
+                <textarea id="srs-uc" rows="4" placeholder="UC-01: User Authentication&#10;Actor: Registered User&#10;Flow: Enter email/password -> Supabase verifies -> Redirect to Dashboard..."></textarea>
+              </label>
+              <label>6.2 Acceptance Criteria &amp; Verification Notes
+                <textarea id="srs-acceptance" rows="2" placeholder="All High priority requirements marked Done and verified before release..."></textarea>
+              </label>
+            </div>
+          </details>
+
           <div class="row">
             <span></span>
             <button type="submit">Save SRS Sections</button>
@@ -153,6 +264,38 @@
 
       <!-- Tab C: Live SRS Preview (Also used for PDF / Word export) -->
       <div id="tab-preview" class="hidden">
+        <div class="card srs-filter-card">
+          <div class="srs-filter-grid">
+            <div class="chk-group">
+              <span class="lbl">Priorities:</span>
+              <label class="chk"><input type="checkbox" name="srs-prio" value="high" checked> High</label>
+              <label class="chk"><input type="checkbox" name="srs-prio" value="medium" checked> Medium</label>
+              <label class="chk"><input type="checkbox" name="srs-prio" value="low" checked> Low</label>
+            </div>
+            <div class="chk-group">
+              <span class="lbl">Types:</span>
+              <label class="chk"><input type="checkbox" name="srs-type" value="functional" checked> FR</label>
+              <label class="chk"><input type="checkbox" name="srs-type" value="non_functional" checked> NFR</label>
+            </div>
+            <div class="chk-group">
+              <span class="lbl">Status:</span>
+              <label class="chk"><input type="checkbox" name="srs-status" value="todo" checked> To do</label>
+              <label class="chk"><input type="checkbox" name="srs-status" value="in_progress" checked> In progress</label>
+              <label class="chk"><input type="checkbox" name="srs-status" value="done" checked> Done</label>
+            </div>
+            <div class="grp-wrap">
+              <label class="lbl" for="srs-group">Sort:</label>
+              <select id="srs-group">
+                <option value="priority">Priority (High → Low)</option>
+                <option value="type">Type (FR → NFR)</option>
+                <option value="status">Status (To do → Done)</option>
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+              </select>
+            </div>
+          </div>
+          <div id="srs-match-count" class="muted"></div>
+        </div>
         <div id="srs-document" class="card srs-paper"></div>
       </div>
     </section>
@@ -213,7 +356,9 @@
   <footer id="ver">App Version: …</footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
   <script src="/config.js"></script>
+  <script src="srs-export.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

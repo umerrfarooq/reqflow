@@ -1,14 +1,30 @@
 (function () {
   const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
   const msg = (t) => { $('#msg').textContent = t || ''; };
   const cfg = window.APP_CONFIG || {};
 
-  // Version check (Task 2.5)
   fetch('/api/version').then((r) => r.json()).then((d) => {
     $('#ver').textContent = 'App Version: ' + d.version;
   }).catch(() => {});
 
+  const VIEWS = ['view-landing', 'view-projects', 'view-profile', 'view-workspace'];
+  let currentView = 'view-landing';
+
+  function showView(id) {
+    currentView = id;
+    VIEWS.forEach((v) => $('#' + v).classList.toggle('hidden', v !== id));
+    msg();
+  }
+
+  function syncNav(loggedIn) {
+    $('#nav-guest').classList.toggle('hidden', loggedIn);
+    $('#nav-auth').classList.toggle('hidden', !loggedIn);
+  }
+
   if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) {
+    syncNav(false);
+    showView('view-landing');
     msg('Supabase is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY.');
     return;
   }
@@ -17,6 +33,8 @@
   try {
     db = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
   } catch (err) {
+    syncNav(false);
+    showView('view-landing');
     msg('Invalid Supabase configuration: ' + err.message);
     return;
   }
@@ -28,13 +46,13 @@
   let items = [];
   let editId = null;
   let authMode = 'login';
+  let loadedForUserId = null;
 
-  // --- View Switcher ---
-  function showView(id) {
-    ['view-landing', 'view-projects', 'view-profile', 'view-workspace'].forEach((v) => {
-      $('#' + v).classList.toggle('hidden', v !== id);
+  function closeAllDialogs() {
+    ['dlg-auth', 'dlg-project', 'dlg'].forEach((id) => {
+      const d = $('#' + id);
+      if (d && d.open) d.close();
     });
-    msg();
   }
 
   // --- Authentication ---
@@ -65,31 +83,96 @@
     if (res.error) { $('#auth-msg').textContent = res.error.message; return; }
     $('#dlg-auth').close();
     $('#form-auth').reset();
-    if (authMode === 'signup' && !res.data.session) {
+    if (res.data && res.data.session && res.data.session.user) {
+      applySignedIn(res.data.session.user, true);
+    } else if (authMode === 'signup') {
       msg('Account created! Check your email to confirm, or disable email confirmation in Supabase.');
     }
   };
 
+  function clearLocalAuthStorage() {
+    [localStorage, sessionStorage].forEach((store) => {
+      try {
+        Object.keys(store).forEach((k) => {
+          if (k.startsWith('sb-') && k.includes('auth-token')) store.removeItem(k);
+        });
+      } catch (_e) { /* ignore */ }
+    });
+  }
+
+  function applySignedOut() {
+    user = null;
+    loadedForUserId = null;
+    profile = {};
+    projects = [];
+    activeProject = null;
+    items = [];
+    closeAllDialogs();
+    syncNav(false);
+    showView('view-landing');
+  }
+
+  function applySignedIn(nextUser, forceNavigate) {
+    const isNewUser = !user || user.id !== nextUser.id;
+    user = nextUser;
+    syncNav(true);
+    if (forceNavigate || currentView === 'view-landing') {
+      showView('view-projects');
+    }
+    if (isNewUser || loadedForUserId !== nextUser.id) {
+      loadedForUserId = nextUser.id;
+      setTimeout(async () => {
+        try {
+          await Promise.all([loadProfile(), loadProjects()]);
+        } catch (err) {
+          msg('Could not load workspace: ' + err.message);
+        }
+      }, 0);
+    }
+  }
+
   $('#btn-logout').onclick = async () => {
-    await db.auth.signOut();
+    const btn = $('#btn-logout');
+    btn.disabled = true;
+    try {
+      const { error } = await db.auth.signOut({ scope: 'global' });
+      if (error) {
+        await db.auth.signOut({ scope: 'local' }).catch(() => {});
+      }
+    } catch (_e) {
+      await db.auth.signOut({ scope: 'local' }).catch(() => {});
+    } finally {
+      clearLocalAuthStorage();
+      applySignedOut();
+      btn.disabled = false;
+    }
   };
 
-  db.auth.onAuthStateChange(async (_event, session) => {
-    user = session?.user || null;
-    $('#nav-guest').classList.toggle('hidden', !!user);
-    $('#nav-auth').classList.toggle('hidden', !user);
-    if (user) {
-      await loadProfile();
-      await loadProjects();
-      showView('view-projects');
-    } else {
-      showView('view-landing');
+  // Keep callback synchronous to avoid Supabase Auth Navigator Lock deadlocks
+  db.auth.onAuthStateChange((event, session) => {
+    const nextUser = session && session.user ? session.user : null;
+    if (nextUser) {
+      applySignedIn(nextUser, event === 'SIGNED_IN' && currentView === 'view-landing');
+    } else if (event === 'SIGNED_OUT' || !user) {
+      applySignedOut();
     }
   });
 
+  (async function initAuth() {
+    try {
+      const { data } = await db.auth.getSession();
+      const sessionUser = data && data.session ? data.session.user : null;
+      if (sessionUser) applySignedIn(sessionUser, true);
+      else applySignedOut();
+    } catch (_e) {
+      applySignedOut();
+    }
+  })();
+
   // --- Profile ---
   async function loadProfile() {
-    const { data } = await db.from('profiles').select('*').eq('id', user.id).single();
+    if (!user) return;
+    const { data } = await db.from('profiles').select('*').eq('id', user.id).maybeSingle();
     profile = data || {};
     $('#profile-email').textContent = 'Account Email: ' + user.email;
     $('#prof-name').value = profile.full_name || '';
@@ -118,6 +201,7 @@
 
   // --- Projects CRUD ---
   async function loadProjects() {
+    if (!user) return;
     const { data, error } = await db.from('projects').select('*').order('created_at', { ascending: false });
     if (error) return msg('Could not load projects: ' + error.message);
     projects = data || [];
@@ -139,24 +223,25 @@
     shown.forEach((p) => {
       const card = document.createElement('div');
       card.className = 'card proj-card';
-      card.innerHTML = `<div><h3>${esc(p.name)}</h3><p>${esc(p.description || 'No description')}</p></div>`;
+      const info = document.createElement('div');
+      info.append(
+        el('h3', { textContent: p.name }),
+        el('p', { textContent: p.description || 'No description' })
+      );
       const row = document.createElement('div');
       row.className = 'row';
-      const openBtn = document.createElement('button');
-      openBtn.textContent = 'Open SRS';
+      const openBtn = el('button', { textContent: 'Open SRS' });
       openBtn.onclick = () => openProject(p);
-      const delBtn = document.createElement('button');
-      delBtn.className = 'ghost del-text';
-      delBtn.textContent = 'Delete';
+      const delBtn = el('button', { className: 'ghost del-text', textContent: 'Delete' });
       delBtn.onclick = () => deleteProject(p.id);
       row.append(openBtn, delBtn);
-      card.append(row);
+      card.append(info, row);
       grid.append(card);
     });
   }
 
   $('#proj-search').oninput = renderProjects;
-  $('#btn-nav-projects').onclick = () => showView('view-projects');
+  $('#btn-nav-projects').onclick = () => { loadProjects(); showView('view-projects'); };
   $('#nav-brand').onclick = () => showView(user ? 'view-projects' : 'view-landing');
   $('#btn-back-projects').onclick = () => { loadProjects(); showView('view-projects'); };
   $('#btn-open-new-project').onclick = () => $('#dlg-project').showModal();
@@ -179,7 +264,74 @@
     if (!confirm('Delete this project and all its requirements?')) return;
     const { error } = await db.from('projects').delete().eq('id', id);
     if (error) return msg('Delete failed: ' + error.message);
+    try { localStorage.removeItem('reqflow.srs.extra.' + id); } catch (_e) { /* ignore */ }
     loadProjects();
+  }
+
+  // --- Extended IEEE-830 SRS Local Fields per Project ---
+  const EXTRA_FIELDS = [
+    ['version', 'srs-version'],
+    ['docStatus', 'srs-doc-status'],
+    ['date', 'srs-date'],
+    ['definitions', 'srs-definitions'],
+    ['references', 'srs-references'],
+    ['perspective', 'srs-perspective'],
+    ['functions', 'srs-functions'],
+    ['userClasses', 'srs-user-classes'],
+    ['environment', 'srs-environment'],
+    ['constraints', 'srs-constraints'],
+    ['assumptions', 'srs-assumptions'],
+    ['uiInterfaces', 'srs-ui-interfaces'],
+    ['apiInterfaces', 'srs-api-interfaces'],
+    ['commInterfaces', 'srs-comm-interfaces'],
+    ['performance', 'srs-performance'],
+    ['security', 'srs-security'],
+    ['quality', 'srs-quality'],
+    ['acceptance', 'srs-acceptance'],
+  ];
+
+  function todayIso() { return new Date().toISOString().slice(0, 10); }
+
+  function defaultExtraSrs() {
+    return {
+      version: '1.0', docStatus: 'Draft', date: todayIso(),
+      definitions: '', references: '', perspective: '', functions: '',
+      userClasses: '', environment: '', constraints: '', assumptions: '',
+      uiInterfaces: '', apiInterfaces: '', commInterfaces: '',
+      performance: '', security: '', quality: '', acceptance: '',
+    };
+  }
+
+  function loadExtraSrs(projectId) {
+    try {
+      const raw = localStorage.getItem('reqflow.srs.extra.' + projectId);
+      return Object.assign(defaultExtraSrs(), raw ? JSON.parse(raw) : {});
+    } catch (_e) {
+      return defaultExtraSrs();
+    }
+  }
+
+  function saveExtraSrs(projectId) {
+    const data = {};
+    EXTRA_FIELDS.forEach(([key, elId]) => {
+      const node = $('#' + elId);
+      data[key] = node ? node.value : '';
+    });
+    try { localStorage.setItem('reqflow.srs.extra.' + projectId, JSON.stringify(data)); } catch (_e) { /* ignore */ }
+    return data;
+  }
+
+  function buildFullSrsDoc() {
+    const extra = activeProject ? loadExtraSrs(activeProject.id) : defaultExtraSrs();
+    return Object.assign({}, extra, {
+      projectTitle: activeProject ? activeProject.name : 'Software Project',
+      author: (profile.full_name || (user && user.email) || 'Software Engineer') + (profile.role ? ' (' + profile.role + ')' : ''),
+      organization: profile.organization || '—',
+      purpose: ($('#srs-intro') && $('#srs-intro').value) || (activeProject && activeProject.srs_intro) || '',
+      scope: ($('#srs-scope') && $('#srs-scope').value) || (activeProject && activeProject.srs_scope) || '',
+      nfrNotes: ($('#srs-nfr') && $('#srs-nfr').value) || (activeProject && activeProject.srs_nonfunctional) || '',
+      useCases: ($('#srs-uc') && $('#srs-uc').value) || (activeProject && activeProject.srs_usecases) || '',
+    });
   }
 
   // --- Workspace & Tabs ---
@@ -191,23 +343,76 @@
     $('#srs-scope').value = p.srs_scope || '';
     $('#srs-nfr').value = p.srs_nonfunctional || '';
     $('#srs-uc').value = p.srs_usecases || '';
+    const extra = loadExtraSrs(p.id);
+    EXTRA_FIELDS.forEach(([key, elId]) => {
+      const node = $('#' + elId);
+      if (node) node.value = extra[key] || '';
+    });
     showView('view-workspace');
     switchTab('reqs');
     await loadReqs();
   }
 
   function switchTab(name) {
-    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+    $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     $('#tab-reqs').classList.toggle('hidden', name !== 'reqs');
     $('#tab-srs').classList.toggle('hidden', name !== 'srs');
     $('#tab-preview').classList.toggle('hidden', name !== 'preview');
     if (name === 'preview') renderSrsPreview();
   }
-  document.querySelectorAll('.tab').forEach((t) => { t.onclick = () => switchTab(t.dataset.tab); });
+  $$('.tab').forEach((t) => { t.onclick = () => switchTab(t.dataset.tab); });
+
+  // Auto-save extra fields locally as user types
+  EXTRA_FIELDS.forEach(([, elId]) => {
+    const node = $('#' + elId);
+    if (node) node.addEventListener('input', () => { if (activeProject) saveExtraSrs(activeProject.id); });
+  });
+
+  $('#btn-srs-sample').onclick = () => {
+    if (!activeProject) return;
+    const pName = activeProject.name || 'Software System';
+    if (!$('#srs-intro').value.trim()) {
+      $('#srs-intro').value = `This Software Requirements Specification (SRS) defines the functional and non-functional requirements for ${pName}. It provides a complete baseline for software engineers, QA testers, and stakeholders.`;
+    }
+    if (!$('#srs-scope').value.trim()) {
+      $('#srs-scope').value = `${pName} enables users to capture, prioritize (High / Medium / Low), track workflow statuses (To do, In progress, Done), and export standardized IEEE-830 SRS documents in PDF, Word (.docx), and Markdown formats.`;
+    }
+    if (!$('#srs-nfr').value.trim()) {
+      $('#srs-nfr').value = 'System uptime target: 99.9%. All client-server traffic encrypted over HTTPS/TLS with Supabase Row-Level Security enforced.';
+    }
+    if (!$('#srs-uc').value.trim()) {
+      $('#srs-uc').value = 'UC-01: Manage Requirements\nActor: Software Engineer\nPrecondition: User is authenticated.\nMain Flow: Create requirement -> Assign FR/NFR & Priority -> Track status -> Export SRS.';
+    }
+    const defaults = {
+      'srs-definitions': 'SRS: Software Requirements Specification\nFR: Functional Requirement\nNFR: Non-Functional Requirement\nRLS: Row-Level Security',
+      'srs-references': '1. IEEE Std 830-1998 — Software Requirements Specifications\n2. ISO/IEC/IEEE 29148 — Requirements Engineering',
+      'srs-perspective': 'Web-based client-server application backed by Supabase (PostgreSQL + Auth) and deployed via Docker / Kubernetes.',
+      'srs-functions': '- User authentication and project workspace management\n- Requirement CRUD with priority (High/Medium/Low) and FR/NFR classification\n- IEEE-830 SRS builder and multi-format export',
+      'srs-user-classes': '1. Software Engineer / Analyst: Authors requirements and SRS documents.\n2. QA Engineer: Verifies acceptance criteria.\n3. Product Stakeholder: Reviews high-priority scope.',
+      'srs-environment': 'Modern browsers (Chrome, Edge, Firefox, Safari), Node.js 20+ / Express backend, Supabase managed PostgreSQL.',
+      'srs-constraints': 'Must operate within containerized resource limits and enforce strict Row-Level Security per authenticated user.',
+      'srs-assumptions': 'Users have internet access to the Supabase API endpoint and valid credentials.',
+      'srs-ui-interfaces': 'Responsive web interface with accessible dialogs, priority color cues, and print-ready SRS preview.',
+      'srs-api-interfaces': 'Supabase Auth & PostgREST APIs; Express /health, /api/version, /metrics, and /config.js endpoints.',
+      'srs-comm-interfaces': 'HTTPS/TLS encrypted JSON over REST.',
+      'srs-performance': 'Initial load < 1.5s; search, priority filtering, and document export < 500ms.',
+      'srs-security': 'Authenticated access via Supabase Auth JWTs and RLS policies; secrets injected via environment variables.',
+      'srs-quality': '99.9% availability via multi-replica Kubernetes pods with automated CI/CD lint and test gates.',
+      'srs-acceptance': 'All High-priority requirements must be marked Done and verified before release sign-off.',
+    };
+    Object.entries(defaults).forEach(([id, val]) => {
+      const node = $('#' + id);
+      if (node && !node.value.trim()) node.value = val;
+    });
+    saveExtraSrs(activeProject.id);
+    msg('Filled empty SRS sections with an IEEE-830 template. Click "Save SRS Sections" to persist to Supabase.');
+  };
 
   // --- Save SRS Sections ---
   $('#form-srs').onsubmit = async (e) => {
     e.preventDefault();
+    if (!activeProject) return;
+    saveExtraSrs(activeProject.id);
     const patch = {
       srs_intro: $('#srs-intro').value,
       srs_scope: $('#srs-scope').value,
@@ -222,24 +427,52 @@
 
   // --- Requirements CRUD ---
   async function loadReqs() {
+    if (!activeProject) return;
     const { data, error } = await db.from('requirements')
       .select('*').eq('project_id', activeProject.id).order('created_at', { ascending: false });
     if (error) return msg('Could not load requirements: ' + error.message);
     items = data || [];
+    renderReqStats();
     renderReqs();
+    if (!$('#tab-preview').classList.contains('hidden')) renderSrsPreview();
   }
 
   function el(tag, props, ...kids) {
-    const e = Object.assign(document.createElement(tag), props);
-    kids.forEach((k) => e.append(k));
+    const e = Object.assign(document.createElement(tag), props || {});
+    kids.forEach((k) => { if (k !== null && k !== undefined) e.append(k); });
     return e;
   }
 
+  function renderReqStats() {
+    const stats = $('#req-stats');
+    if (!stats) return;
+    const high = items.filter((i) => i.priority === 'high').length;
+    const med = items.filter((i) => i.priority === 'medium').length;
+    const low = items.filter((i) => i.priority === 'low').length;
+    const done = items.filter((i) => i.status === 'done').length;
+    stats.replaceChildren(
+      el('span', { className: 'pill', textContent: 'Total: ' + items.length }),
+      el('span', { className: 'pill high', textContent: 'High: ' + high }),
+      el('span', { className: 'pill medium', textContent: 'Medium: ' + med }),
+      el('span', { className: 'pill low', textContent: 'Low: ' + low }),
+      el('span', { className: 'pill', textContent: 'Done: ' + done })
+    );
+  }
+
   function renderReqs() {
-    const q = $('#q').value.toLowerCase(), f = $('#flt').value, list = $('#list');
+    const q = $('#q').value.toLowerCase();
+    const f = $('#flt').value;
+    const fp = $('#flt-prio').value;
+    const ft = $('#flt-type').value;
+    const list = $('#list');
     list.replaceChildren();
-    const shown = items.filter((i) => (f === 'all' || i.status === f) && (i.title + ' ' + (i.description || '')).toLowerCase().includes(q));
-    if (!shown.length) list.append(el('li', {}, 'No requirements yet. Add the first one above.'));
+    const shown = items.filter((i) =>
+      (f === 'all' || i.status === f) &&
+      (fp === 'all' || i.priority === fp) &&
+      (ft === 'all' || (i.req_type || 'functional') === ft) &&
+      (i.title + ' ' + (i.description || '')).toLowerCase().includes(q)
+    );
+    if (!shown.length) list.append(el('li', {}, items.length ? 'No requirements match the current filters.' : 'No requirements yet. Add the first one above.'));
     shown.forEach((i) => {
       const st = el('select', { value: i.status },
         ...[['todo', 'To do'], ['in_progress', 'In progress'], ['done', 'Done']].map(([v, l]) =>
@@ -278,6 +511,7 @@
 
   $('#add').onsubmit = async (e) => {
     e.preventDefault();
+    const form = e.target;
     const { error } = await db.from('requirements').insert({
       project_id: activeProject.id,
       user_id: user.id,
@@ -287,7 +521,7 @@
       req_type: $('#req-type').value,
     });
     if (error) return msg('Could not add: ' + error.message);
-    e.target.reset();
+    form.reset();
     loadReqs();
   };
   $('#edit').onsubmit = () => updateReq(editId, {
@@ -299,73 +533,180 @@
   $('#cancel').onclick = () => $('#dlg').close();
   $('#q').oninput = renderReqs;
   $('#flt').onchange = renderReqs;
+  $('#flt-prio').onchange = renderReqs;
+  $('#flt-type').onchange = renderReqs;
 
-  // --- SRS Preview & Export (PDF + Word .doc) ---
-  function esc(s) {
-    return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
-
-  function buildSrsHtml() {
-    const fr = items.filter((i) => i.req_type !== 'non_functional');
-    const nfr = items.filter((i) => i.req_type === 'non_functional');
-    const rows = (arr, prefix) => arr.length
-      ? arr.map((r, idx) => `<tr><td>${prefix}-${idx + 1}</td><td><strong>${esc(r.title)}</strong></td><td>${esc(r.description || '-')}</td><td>${esc(r.priority)}</td><td>${esc(r.status)}</td></tr>`).join('')
-      : `<tr><td colspan="5">No items documented yet.</td></tr>`;
-
-    return `
-      <h1>Software Requirements Specification (SRS)</h1>
-      <p><strong>Project:</strong> ${esc(activeProject.name)}<br>
-      <strong>Prepared by:</strong> ${esc(profile.full_name || user.email)} (${esc(profile.role || 'Engineer')})<br>
-      <strong>Organization:</strong> ${esc(profile.organization || 'N/A')}<br>
-      <strong>Date:</strong> ${new Date().toLocaleDateString()}</p>
-
-      <h2>1. Introduction</h2>
-      <p>${esc(activeProject.srs_intro || 'Not specified yet. Edit in the SRS Document Builder tab.').replace(/\n/g, '<br>')}</p>
-
-      <h2>2. Project Scope</h2>
-      <p>${esc(activeProject.srs_scope || 'Not specified yet.').replace(/\n/g, '<br>')}</p>
-
-      <h2>3. Functional Requirements</h2>
-      <table class="srs-table">
-        <thead><tr><th>ID</th><th>Title</th><th>Description</th><th>Priority</th><th>Status</th></tr></thead>
-        <tbody>${rows(fr, 'FR')}</tbody>
-      </table>
-
-      <h2>4. Non-Functional Requirements</h2>
-      <p>${esc(activeProject.srs_nonfunctional || '').replace(/\n/g, '<br>')}</p>
-      <table class="srs-table">
-        <thead><tr><th>ID</th><th>Title</th><th>Description</th><th>Priority</th><th>Status</th></tr></thead>
-        <tbody>${rows(nfr, 'NFR')}</tbody>
-      </table>
-
-      <h2>5. Use Cases</h2>
-      <p>${esc(activeProject.srs_usecases || 'Not specified yet.').replace(/\n/g, '<br>')}</p>
-    `;
+  // --- SRS Preview & Export (PDF + Word .docx + Markdown) ---
+  function getSrsFilterOpts() {
+    return {
+      priorities: $$('input[name="srs-prio"]:checked').map((c) => c.value),
+      types: $$('input[name="srs-type"]:checked').map((c) => c.value),
+      statuses: $$('input[name="srs-status"]:checked').map((c) => c.value),
+      groupBy: $('#srs-group') ? $('#srs-group').value : 'priority',
+    };
   }
 
   function renderSrsPreview() {
-    $('#srs-document').innerHTML = buildSrsHtml();
+    const exp = window.SRSExport;
+    const paper = $('#srs-document');
+    if (!exp || !paper || !activeProject) return;
+
+    const opts = getSrsFilterOpts();
+    const doc = buildFullSrsDoc();
+    const reqs = exp.prepareRequirements(items, opts);
+    const sum = exp.summarizeRequirements(reqs);
+
+    const countEl = $('#srs-match-count');
+    if (countEl) {
+      countEl.textContent = `Showing ${sum.total} of ${items.length} requirements (${sum.functional} FR, ${sum.non_functional} NFR — High: ${sum.high}, Medium: ${sum.medium}, Low: ${sum.low})`;
+    }
+
+    paper.replaceChildren();
+
+    paper.append(
+      el('div', { className: 'srs-doc-banner' },
+        el('div', { className: 'srs-doc-kicker', textContent: 'SOFTWARE REQUIREMENTS SPECIFICATION (IEEE 830)' }),
+        el('h1', { textContent: doc.projectTitle }),
+        el('div', { className: 'srs-meta-grid' },
+          el('div', {}, el('strong', { textContent: 'Version: ' }), doc.version || '1.0'),
+          el('div', {}, el('strong', { textContent: 'Status: ' }), doc.docStatus || 'Draft'),
+          el('div', {}, el('strong', { textContent: 'Prepared by: ' }), doc.author || '—'),
+          el('div', {}, el('strong', { textContent: 'Organization: ' }), doc.organization || '—'),
+          el('div', {}, el('strong', { textContent: 'Date: ' }), doc.date || exp.formatDate(new Date().toISOString()))
+        )
+      )
+    );
+
+    function appendGroups(groups) {
+      groups.forEach((sec) => {
+        const secEl = el('section', { className: 'srs-doc-sec' }, el('h2', { textContent: sec.title }));
+        sec.items.forEach(([sub, body]) => {
+          secEl.append(
+            el('h4', { textContent: sub }),
+            el('p', { className: body && body.trim() ? 'srs-pre' : 'srs-muted', textContent: (body && body.trim()) || 'Not specified yet. Edit in the SRS Document Builder tab.' })
+          );
+        });
+        paper.append(secEl);
+      });
+    }
+
+    appendGroups(exp.buildSections(doc));
+
+    const reqSec = el('section', { className: 'srs-doc-sec' },
+      el('h2', { textContent: '3. System Features & Requirements' }),
+      el('div', { className: 'stats-bar' },
+        el('span', { className: 'pill', textContent: `Total: ${sum.total}` }),
+        el('span', { className: 'pill high', textContent: `High: ${sum.high}` }),
+        el('span', { className: 'pill medium', textContent: `Medium: ${sum.medium}` }),
+        el('span', { className: 'pill low', textContent: `Low: ${sum.low}` }),
+        el('span', { className: 'pill', textContent: `FR: ${sum.functional} / NFR: ${sum.non_functional}` })
+      )
+    );
+
+    if (!reqs.length) {
+      reqSec.append(el('p', { className: 'srs-muted', textContent: 'No requirements match the selected filters.' }));
+    } else {
+      reqSec.append(
+        el('table', { className: 'srs-table' },
+          el('thead', {}, el('tr', {},
+            el('th', { textContent: 'ID' }),
+            el('th', { textContent: 'Type' }),
+            el('th', { textContent: 'Title' }),
+            el('th', { textContent: 'Priority' }),
+            el('th', { textContent: 'Status' })
+          )),
+          el('tbody', {}, ...reqs.map((r) =>
+            el('tr', {},
+              el('td', { textContent: r.reqId }),
+              el('td', { textContent: r.reqTypeShort }),
+              el('td', { textContent: r.title }),
+              el('td', {}, el('span', { className: 'prio-badge ' + r.priority, textContent: r.priorityLabel })),
+              el('td', { textContent: r.statusLabel })
+            )
+          ))
+        )
+      );
+
+      const cards = el('div', { className: 'srs-req-cards' }, ...reqs.map((r) =>
+        el('article', { className: 'srs-req-card ' + r.priority },
+          el('div', { className: 'srs-req-head' },
+            el('strong', { textContent: `${r.reqId}: ${r.title}` }),
+            el('div', { className: 'srs-req-tags' },
+              el('span', { className: 'tag', textContent: r.reqTypeShort }),
+              el('span', { className: 'prio-badge ' + r.priority, textContent: r.priorityLabel }),
+              el('span', { className: 'prio-badge status', textContent: r.statusLabel })
+            )
+          ),
+          el('p', { className: r.description ? 'srs-pre' : 'srs-muted', textContent: r.description || 'No detailed description provided.' })
+        )
+      ));
+      reqSec.append(cards);
+    }
+
+    paper.append(reqSec);
+    appendGroups(exp.buildPostSections(doc));
   }
 
-  // Export PDF (via browser print dialog -> Save as PDF)
+  $$('input[name="srs-prio"], input[name="srs-type"], input[name="srs-status"]').forEach((cb) => {
+    cb.addEventListener('change', renderSrsPreview);
+  });
+  if ($('#srs-group')) $('#srs-group').addEventListener('change', renderSrsPreview);
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   $('#btn-export-pdf').onclick = () => {
-    switchTab('preview');
-    setTimeout(() => window.print(), 150);
+    if (!activeProject || !window.SRSExport) return;
+    try {
+      const res = window.SRSExport.exportSrsPdf(buildFullSrsDoc(), items, getSrsFilterOpts());
+      if (res.usedPrintFallback) {
+        switchTab('preview');
+        msg('Opened print dialog to save PDF.');
+      } else {
+        msg('Downloaded ' + res.filename);
+      }
+    } catch (err) {
+      msg('PDF export failed: ' + err.message);
+    }
   };
 
-  // Export Word (.doc)
   $('#btn-export-doc').onclick = () => {
-    const html = `<html><head><meta charset="utf-8"><style>
-      body{font-family:Calibri,Arial,sans-serif;line-height:1.5}
-      h1{border-bottom:2px solid #14213d;padding-bottom:6px}
-      h2{color:#0f766e;margin-top:18px}
-      table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px;text-align:left}
-    </style></head><body>${buildSrsHtml()}</body></html>`;
-    const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${activeProject.name.replace(/\s+/g, '_')}_SRS.doc`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    if (!activeProject || !window.SRSExport) return;
+    try {
+      const exp = window.SRSExport;
+      const doc = buildFullSrsDoc();
+      const bytes = exp.buildSrsDocxBytes(doc, items, getSrsFilterOpts());
+      const filename = `${exp.slugify(doc.projectTitle)}-SRS-v${exp.slugify(doc.version || '1.0')}.docx`;
+      downloadBlob(
+        new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
+        filename
+      );
+      msg('Exported Word document: ' + filename);
+    } catch (err) {
+      msg('Word export failed: ' + err.message);
+    }
+  };
+
+  $('#btn-export-md').onclick = () => {
+    if (!activeProject || !window.SRSExport) return;
+    const exp = window.SRSExport;
+    const doc = buildFullSrsDoc();
+    const md = exp.buildSrsMarkdown(doc, items, getSrsFilterOpts());
+    const filename = `${exp.slugify(doc.projectTitle)}-SRS-v${exp.slugify(doc.version || '1.0')}.md`;
+    downloadBlob(new Blob([md], { type: 'text/markdown;charset=utf-8' }), filename);
+    msg('Exported Markdown: ' + filename);
+  };
+
+  $('#btn-print').onclick = () => {
+    switchTab('preview');
+    setTimeout(() => window.print(), 150);
   };
 })();
