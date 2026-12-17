@@ -7,6 +7,10 @@ COPY src/ ./
 
 FROM node:20-alpine AS runtime
 ENV NODE_ENV=production PORT=3000
+# Runtime ko npm/yarn/corepack ki zaroorat nahi: attack surface kam, scan clean
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+           /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 WORKDIR /app
 COPY --from=build --chown=node:node /app ./
 USER node
