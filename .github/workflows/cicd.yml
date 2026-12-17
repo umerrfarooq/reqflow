@@ -64,24 +64,31 @@ jobs:
 
   deploy:
     needs: build-scan-push
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Deploy
-        shell: powershell
+
+      - name: Configure kubectl
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "$KUBE_CONFIG" | base64 --decode > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+
+      - name: Deploy to EC2 K3s
         env:
           IMAGE: ${{ needs.build-scan-push.outputs.image }}:${{ needs.build-scan-push.outputs.sha }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          (Get-Content -Raw k8s/configmap.yaml).Replace('REPLACE_SUPABASE_URL', $env:SUPABASE_URL) | Set-Content -NoNewline k8s/configmap.yaml
-          (Get-Content -Raw k8s/deployment.yaml).Replace('ghcr.io/OWNER/reqflow:latest', $env:IMAGE) | Set-Content -NoNewline k8s/deployment.yaml
+          set -e
+          sed -i "s|REPLACE_SUPABASE_URL|${SUPABASE_URL}|g" k8s/configmap.yaml
+          sed -i "s|ghcr.io/OWNER/reqflow:latest|${IMAGE}|g" k8s/deployment.yaml
+
           kubectl apply -f k8s/namespace.yaml -f k8s/configmap.yaml
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          kubectl -n reqflow create secret generic reqflow-secret --from-literal=SUPABASE_ANON_KEY="$env:SUPABASE_ANON_KEY" --dry-run=client -o yaml | kubectl apply -f -
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          kubectl -n reqflow create secret generic reqflow-secret \
+            --from-literal=SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY}" \
+            --dry-run=client -o yaml | kubectl apply -f -
           kubectl apply -f k8s/deployment.yaml -f k8s/service.yaml
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           kubectl -n reqflow rollout status deployment/reqflow --timeout=120s
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
