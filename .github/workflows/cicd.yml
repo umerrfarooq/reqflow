@@ -3,7 +3,6 @@ on:
   push: { branches: [main] }
   pull_request: { branches: [main] }
 permissions: { contents: read, packages: write }
-env: { REGISTRY: ghcr.io }
 
 jobs:
   test:
@@ -35,7 +34,7 @@ jobs:
         uses: docker/build-push-action@v6
         with: { context: ., file: docker/Dockerfile, load: true, tags: "${{ steps.v.outputs.image }}:${{ steps.v.outputs.sha }}", cache-from: type=gha, cache-to: "type=gha,mode=max" }
       - name: Trivy scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.35.0
         with: { image-ref: "${{ steps.v.outputs.image }}:${{ steps.v.outputs.sha }}", severity: "CRITICAL", ignore-unfixed: true, exit-code: "1" }
       - name: Push
         uses: docker/build-push-action@v6
@@ -50,15 +49,12 @@ jobs:
 
   deploy:
     needs: build-scan-push
-    runs-on: ubuntu-latest   # use self-hosted if your cluster is local/private
+    runs-on: self-hosted
+    defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
-      - uses: azure/setup-kubectl@v4
-      - name: Configure kubeconfig
-        run: echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > "$RUNNER_TEMP/kubeconfig"
       - name: Deploy
         env:
-          KUBECONFIG: ${{ runner.temp }}/kubeconfig
           IMAGE: ${{ needs.build-scan-push.outputs.image }}:${{ needs.build-scan-push.outputs.sha }}
         run: |
           sed -i "s|REPLACE_SUPABASE_URL|${{ secrets.SUPABASE_URL }}|" k8s/configmap.yaml
