@@ -57,3 +57,7 @@ if (require.main === module) {
   const port = process.env.PORT || 3000;
   app.listen(port, () => console.log(JSON.stringify({ level: 'info', msg: 'ReqFlow started', port, version: APP_VERSION })));
 }
+
+{
+  
+}
