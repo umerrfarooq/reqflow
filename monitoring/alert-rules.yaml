@@ -1,0 +1,12 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: { name: reqflow-alerts, namespace: reqflow, labels: { release: kube-prometheus-stack } }
+spec:
+  groups:
+    - name: reqflow
+      rules:
+        - alert: ReqFlowHigh5xxRate
+          expr: sum(rate(http_requests_total{status=~"5.."}[2m])) / sum(rate(http_requests_total[2m])) > 0.05
+          for: 2m
+          labels: { severity: critical }
+          annotations: { summary: "ReqFlow 5xx error rate above 5% for 2 minutes" }

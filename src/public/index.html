@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReqFlow</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>ReqFlow</h1><p>Capture requirements, set priority, move them to done.</p></header>
+<main>
+  <form id="add" class="card">
+    <input id="title" placeholder="Requirement title" required maxlength="120">
+    <textarea id="desc" placeholder="Details (optional)" rows="2"></textarea>
+    <div class="row">
+      <select id="prio"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
+      <button type="submit">Add requirement</button>
+    </div>
+  </form>
+  <div class="bar">
+    <input id="q" placeholder="Search requirements">
+    <select id="flt"><option value="all">All statuses</option><option value="todo">To do</option><option value="in_progress">In progress</option><option value="done">Done</option></select>
+  </div>
+  <p id="msg" role="status"></p>
+  <ul id="list"></ul>
+</main>
+<dialog id="dlg"><form id="edit" method="dialog">
+  <h2>Edit requirement</h2>
+  <input id="e-title" required maxlength="120"><textarea id="e-desc" rows="3"></textarea>
+  <select id="e-prio"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
+  <div class="row"><button type="button" id="cancel" class="ghost">Cancel</button><button type="submit">Save changes</button></div>
+</form></dialog>
+<footer id="ver">App Version: …</footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/config.js"></script><script src="app.js"></script>
+</body></html>
