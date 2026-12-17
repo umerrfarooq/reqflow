@@ -1,34 +1,219 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReqFlow</title><link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReqFlow — Requirements & SRS Platform</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><h1>ReqFlow</h1><p>Capture requirements, set priority, move them to done.</p></header>
-<main>
-  <form id="add" class="card">
-    <input id="title" placeholder="Requirement title" required maxlength="120">
-    <textarea id="desc" placeholder="Details (optional)" rows="2"></textarea>
-    <div class="row">
-      <select id="prio"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
-      <button type="submit">Add requirement</button>
+
+  <!-- Top Navigation -->
+  <nav class="navbar">
+    <div class="nav-inner">
+      <div class="brand" id="nav-brand">ReqFlow</div>
+      <div class="nav-links" id="nav-guest">
+        <button class="ghost" id="btn-show-login">Log in</button>
+        <button id="btn-show-signup">Sign up</button>
+      </div>
+      <div class="nav-links hidden" id="nav-auth">
+        <button class="ghost" id="btn-nav-projects">Projects</button>
+        <button class="ghost" id="btn-nav-profile">Profile</button>
+        <button class="ghost del-text" id="btn-logout">Log out</button>
+      </div>
     </div>
-  </form>
-  <div class="bar">
-    <input id="q" placeholder="Search requirements">
-    <select id="flt"><option value="all">All statuses</option><option value="todo">To do</option><option value="in_progress">In progress</option><option value="done">Done</option></select>
-  </div>
-  <p id="msg" role="status"></p>
-  <ul id="list"></ul>
-</main>
-<dialog id="dlg"><form id="edit" method="dialog">
-  <h2>Edit requirement</h2>
-  <input id="e-title" required maxlength="120"><textarea id="e-desc" rows="3"></textarea>
-  <select id="e-prio"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
-  <div class="row"><button type="button" id="cancel" class="ghost">Cancel</button><button type="submit">Save changes</button></div>
-</form></dialog>
-<footer id="ver">App Version: …</footer>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="/config.js"></script><script src="app.js"></script>
-</body></html>
+  </nav>
+
+  <main class="container">
+    <p id="msg" role="status"></p>
+
+    <!-- 1. LANDING PAGE (Shown when logged out) -->
+    <section id="view-landing" class="landing">
+      <span class="badge">DevOps Ready • Automated SRS Generator</span>
+      <h1>Capture requirements.<br>Generate complete SRS documents.</h1>
+      <p class="subtitle">Organize software projects, manage functional & non-functional requirements, document use cases, and export submission-ready <strong>PDF</strong> and <strong>Word (.doc)</strong> SRS reports in one click.</p>
+      <div class="cta-row">
+        <button id="landing-start" class="btn-lg">Get Started Free</button>
+        <button id="landing-login" class="ghost btn-lg">Sign In</button>
+      </div>
+      <div class="features">
+        <div class="card"><h3>Project Workspace</h3><p>Create, search, and delete multiple software projects securely with Supabase Auth.</p></div>
+        <div class="card"><h3>Full SRS Builder</h3><p>Document Introduction, Scope, Functional & Non-Functional requirements, and Use Cases.</p></div>
+        <div class="card"><h3>1-Click PDF & Word Export</h3><p>Export a formatted IEEE-style Software Requirements Specification directly from the browser.</p></div>
+      </div>
+    </section>
+
+    <!-- 2. PROJECTS DASHBOARD (Shown after login) -->
+    <section id="view-projects" class="hidden">
+      <div class="page-head">
+        <div>
+          <h2>My Projects</h2>
+          <p class="muted" id="welcome-user">Manage your software projects and SRS documents.</p>
+        </div>
+        <button id="btn-open-new-project">+ New Project</button>
+      </div>
+      <div class="bar">
+        <input id="proj-search" placeholder="Search projects by name or description...">
+      </div>
+      <div id="projects-grid" class="grid"></div>
+    </section>
+
+    <!-- 3. PROFILE EDITOR -->
+    <section id="view-profile" class="hidden">
+      <div class="card form-card">
+        <h2>Edit Profile</h2>
+        <p class="muted" id="profile-email"></p>
+        <form id="form-profile">
+          <label>Full Name<input id="prof-name" placeholder="e.g. Umer Farooq"></label>
+          <label>Role / Title<input id="prof-role" placeholder="e.g. DevOps Engineer"></label>
+          <label>Organization / University<input id="prof-org" placeholder="e.g. ReqFlow Labs"></label>
+          <div class="row">
+            <button type="button" class="ghost" id="btn-prof-back">Back to Projects</button>
+            <button type="submit">Save Profile</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 4. SINGLE PROJECT & SRS WORKSPACE -->
+    <section id="view-workspace" class="hidden">
+      <div class="page-head">
+        <div>
+          <button class="ghost btn-sm" id="btn-back-projects">← All Projects</button>
+          <h2 id="ws-proj-name">Project Name</h2>
+          <p class="muted" id="ws-proj-desc"></p>
+        </div>
+        <div class="export-btns">
+          <button class="ghost" id="btn-export-doc">Export Word (.doc)</button>
+          <button id="btn-export-pdf">Export PDF</button>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <button class="tab active" data-tab="reqs">Requirements</button>
+        <button class="tab" data-tab="srs">SRS Document Builder</button>
+        <button class="tab" data-tab="preview">Live SRS Preview</button>
+      </div>
+
+      <!-- Tab A: Requirements CRUD -->
+      <div id="tab-reqs">
+        <form id="add" class="card">
+          <input id="title" placeholder="Requirement title (e.g. User Login with Email)" required maxlength="120">
+          <textarea id="desc" placeholder="Detailed description (optional)" rows="2"></textarea>
+          <div class="row">
+            <div class="inline-selects">
+              <select id="req-type">
+                <option value="functional" selected>Functional (FR)</option>
+                <option value="non_functional">Non-Functional (NFR)</option>
+              </select>
+              <select id="prio">
+                <option value="low">Low Priority</option>
+                <option value="medium" selected>Medium Priority</option>
+                <option value="high">High Priority</option>
+              </select>
+            </div>
+            <button type="submit">Add Requirement</button>
+          </div>
+        </form>
+        <div class="bar">
+          <input id="q" placeholder="Search requirements...">
+          <select id="flt">
+            <option value="all">All statuses</option>
+            <option value="todo">To do</option>
+            <option value="in_progress">In progress</option>
+            <option value="done">Done</option>
+          </select>
+        </div>
+        <ul id="list"></ul>
+      </div>
+
+      <!-- Tab B: SRS Document Sections -->
+      <div id="tab-srs" class="hidden">
+        <form id="form-srs" class="card form-card">
+          <h3>Software Requirements Specification (SRS) Sections</h3>
+          <label>1. Introduction & Purpose
+            <textarea id="srs-intro" rows="4" placeholder="Describe the purpose of this software system, target audience, and business goals..."></textarea>
+          </label>
+          <label>2. Project Scope
+            <textarea id="srs-scope" rows="3" placeholder="Define what is in-scope and out-of-scope for this release..."></textarea>
+          </label>
+          <label>3. Non-Functional Requirements (Performance, Security, Availability)
+            <textarea id="srs-nfr" rows="4" placeholder="e.g. System uptime 99.9%, response time < 300ms, HTTPS & RLS security..."></textarea>
+          </label>
+          <label>4. Use Cases (Actor, Precondition, Main Flow)
+            <textarea id="srs-uc" rows="5" placeholder="UC-01: User Authentication&#10;Actor: Registered User&#10;Flow: Enter email/password -> Supabase verifies -> Redirect to Dashboard..."></textarea>
+          </label>
+          <div class="row">
+            <span></span>
+            <button type="submit">Save SRS Sections</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Tab C: Live SRS Preview (Also used for PDF / Word export) -->
+      <div id="tab-preview" class="hidden">
+        <div id="srs-document" class="card srs-paper"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Dialog: Auth (Login / Signup) -->
+  <dialog id="dlg-auth">
+    <form id="form-auth" method="dialog">
+      <h2 id="auth-title">Log in to ReqFlow</h2>
+      <input id="auth-email" type="email" placeholder="Email address" required>
+      <input id="auth-pass" type="password" placeholder="Password (min 6 characters)" required minlength="6">
+      <p id="auth-msg" class="err"></p>
+      <div class="row">
+        <button type="button" class="ghost" id="btn-auth-cancel">Cancel</button>
+        <button type="submit" id="btn-auth-submit">Log in</button>
+      </div>
+      <p class="switch-auth"><a href="#" id="auth-toggle">Need an account? Sign up</a></p>
+    </form>
+  </dialog>
+
+  <!-- Dialog: New Project -->
+  <dialog id="dlg-project">
+    <form id="form-new-project" method="dialog">
+      <h2>Create New Project</h2>
+      <input id="new-proj-name" placeholder="Project name (e.g. Hospital Management System)" required maxlength="100">
+      <textarea id="new-proj-desc" rows="3" placeholder="Short project description..."></textarea>
+      <div class="row">
+        <button type="button" class="ghost" id="btn-proj-cancel">Cancel</button>
+        <button type="submit">Create Project</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Dialog: Edit Requirement -->
+  <dialog id="dlg">
+    <form id="edit" method="dialog">
+      <h2>Edit Requirement</h2>
+      <input id="e-title" required maxlength="120">
+      <textarea id="e-desc" rows="3"></textarea>
+      <div class="row">
+        <select id="e-type">
+          <option value="functional">Functional (FR)</option>
+          <option value="non_functional">Non-Functional (NFR)</option>
+        </select>
+        <select id="e-prio">
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+      </div>
+      <div class="row">
+        <button type="button" id="cancel" class="ghost">Cancel</button>
+        <button type="submit">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer id="ver">App Version: …</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="/config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
