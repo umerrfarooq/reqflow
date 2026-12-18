@@ -485,19 +485,23 @@
     );
   }
 
-  function renderReqs() {
+  function getFilteredReqs() {
     const q = $('#q').value.toLowerCase();
     const f = $('#flt').value;
     const fp = $('#flt-prio').value;
     const ft = $('#flt-type').value;
-    const list = $('#list');
-    list.replaceChildren();
-    const shown = items.filter((i) =>
+    return items.filter((i) =>
       (f === 'all' || i.status === f) &&
       (fp === 'all' || i.priority === fp) &&
       (ft === 'all' || (i.req_type || 'functional') === ft) &&
       (i.title + ' ' + (i.description || '')).toLowerCase().includes(q)
     );
+  }
+
+  function renderReqs() {
+    const list = $('#list');
+    list.replaceChildren();
+    const shown = getFilteredReqs();
     if (!shown.length) list.append(el('li', {}, items.length ? 'No requirements match the current filters.' : 'No requirements yet. Add the first one above.'));
     shown.forEach((i) => {
       const st = el('select', { value: i.status },
@@ -561,6 +565,24 @@
   $('#flt').onchange = renderReqs;
   $('#flt-prio').onchange = renderReqs;
   $('#flt-type').onchange = renderReqs;
+
+  $('#btn-export-csv').onclick = () => {
+    if (!activeProject || !window.ReqExport) return;
+    const shown = getFilteredReqs();
+    const csv = window.ReqExport.toCsv(shown);
+    const slug = window.SRSExport ? window.SRSExport.slugify(activeProject.name) : 'requirements';
+    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${slug}-requirements.csv`);
+    msg(`Exported ${shown.length} requirement(s) to CSV.`);
+  };
+
+  $('#btn-export-json').onclick = () => {
+    if (!activeProject || !window.ReqExport) return;
+    const shown = getFilteredReqs();
+    const json = window.ReqExport.toJson(shown);
+    const slug = window.SRSExport ? window.SRSExport.slugify(activeProject.name) : 'requirements';
+    downloadBlob(new Blob([json], { type: 'application/json;charset=utf-8' }), `${slug}-requirements.json`);
+    msg(`Exported ${shown.length} requirement(s) to JSON.`);
+  };
 
   // --- SRS Preview & Export (PDF + Word .docx + Markdown) ---
   function getSrsFilterOpts() {
