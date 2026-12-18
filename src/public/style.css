@@ -60,11 +60,15 @@ button.del:hover { background: #912018; }
 .export-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Stats Pills */
-.stats-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
-.pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; background: #fff; border: 1px solid var(--line); color: var(--ink); }
+.stats-bar { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 8px; }
+.stats-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.stats-progress { width: 100%; height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.stats-progress-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.25s ease; }
+.pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; background: var(--card); border: 1px solid var(--line); color: var(--ink); }
 .pill.high { border-color: #f5c2c0; background: #fef3f2; color: var(--high); }
 .pill.medium { border-color: #fde68a; background: #fffbeb; color: var(--med); }
 .pill.low { border-color: var(--line); background: #f1f5f9; color: var(--low); }
+.pill.done { border-color: #bbf7d0; background: #ecfdf5; color: var(--accent-dark); }
 
 /* Projects Grid */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }

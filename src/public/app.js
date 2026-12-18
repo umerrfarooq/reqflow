@@ -446,16 +446,42 @@
   function renderReqStats() {
     const stats = $('#req-stats');
     if (!stats) return;
-    const high = items.filter((i) => i.priority === 'high').length;
-    const med = items.filter((i) => i.priority === 'medium').length;
-    const low = items.filter((i) => i.priority === 'low').length;
-    const done = items.filter((i) => i.status === 'done').length;
+    const s = window.ReqStats
+      ? window.ReqStats.computeReqStats(items)
+      : {
+          total: items.length,
+          byStatus: {
+            todo: items.filter((i) => i.status === 'todo').length,
+            in_progress: items.filter((i) => i.status === 'in_progress').length,
+            done: items.filter((i) => i.status === 'done').length,
+          },
+          byPriority: {
+            high: items.filter((i) => i.priority === 'high').length,
+            medium: items.filter((i) => i.priority === 'medium').length,
+            low: items.filter((i) => i.priority === 'low').length,
+          },
+          byType: {
+            functional: items.filter((i) => (i.req_type || 'functional') === 'functional').length,
+            non_functional: items.filter((i) => i.req_type === 'non_functional').length,
+          },
+          completionPct: items.length
+            ? Math.round((items.filter((i) => i.status === 'done').length / items.length) * 100)
+            : 0,
+        };
+    const fill = el('div', { className: 'stats-progress-fill' });
+    fill.style.width = s.completionPct + '%';
     stats.replaceChildren(
-      el('span', { className: 'pill', textContent: 'Total: ' + items.length }),
-      el('span', { className: 'pill high', textContent: 'High: ' + high }),
-      el('span', { className: 'pill medium', textContent: 'Medium: ' + med }),
-      el('span', { className: 'pill low', textContent: 'Low: ' + low }),
-      el('span', { className: 'pill', textContent: 'Done: ' + done })
+      el('div', { className: 'stats-pills' },
+        el('span', { className: 'pill', textContent: 'Total: ' + s.total }),
+        el('span', { className: 'pill done', textContent: `Done: ${s.byStatus.done} (${s.completionPct}%)` }),
+        el('span', { className: 'pill', textContent: `In Progress: ${s.byStatus.in_progress}` }),
+        el('span', { className: 'pill', textContent: `To Do: ${s.byStatus.todo}` }),
+        el('span', { className: 'pill high', textContent: 'High: ' + s.byPriority.high }),
+        el('span', { className: 'pill medium', textContent: 'Medium: ' + s.byPriority.medium }),
+        el('span', { className: 'pill low', textContent: 'Low: ' + s.byPriority.low }),
+        el('span', { className: 'pill', textContent: `FR: ${s.byType.functional} / NFR: ${s.byType.non_functional}` })
+      ),
+      el('div', { className: 'stats-progress', title: `${s.completionPct}% complete` }, fill)
     );
   }
 
