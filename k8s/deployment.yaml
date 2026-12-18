@@ -8,6 +8,12 @@ spec:
   template:
     metadata: { labels: { app: reqflow } }
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: reqflow
           image: ghcr.io/OWNER/reqflow:latest   # pipeline sets the SHA tag
@@ -15,6 +21,16 @@ spec:
           envFrom:
             - configMapRef: { name: reqflow-config }
             - secretRef: { name: reqflow-secret }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          startupProbe: { httpGet: { path: /health, port: http }, failureThreshold: 12, periodSeconds: 5 }
           readinessProbe: { httpGet: { path: /health, port: http }, initialDelaySeconds: 3, periodSeconds: 5 }
           livenessProbe: { httpGet: { path: /health, port: http }, initialDelaySeconds: 10, periodSeconds: 10 }
           resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: 250m, memory: 192Mi } }
+      volumes:
+        - name: tmp
+          emptyDir: {}

@@ -73,3 +73,67 @@ test('SRSExport filters by priority/type/status and generates Markdown and valid
   assert.ok(text.includes('HIGH'));
   assert.ok(text.includes('LOW'));
 });
+
+test('api/version, api/info, security headers, and config.js cache-control', async () => {
+  const server = app.listen(0);
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+
+    const verRes = await fetch(base + '/api/version');
+    assert.strictEqual(verRes.status, 200);
+    assert.strictEqual(verRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.strictEqual(verRes.headers.get('x-frame-options'), 'DENY');
+    assert.strictEqual(verRes.headers.get('referrer-policy'), 'no-referrer');
+    const ver = await verRes.json();
+    assert.strictEqual(ver.version, APP_VERSION);
+
+    const infoRes = await fetch(base + '/api/info');
+    assert.strictEqual(infoRes.status, 200);
+    const info = await infoRes.json();
+    assert.strictEqual(info.version, APP_VERSION);
+    assert.strictEqual(typeof info.hostname, 'string');
+    assert.ok(info.hostname.length > 0);
+    assert.strictEqual(typeof info.uptimeSeconds, 'number');
+    assert.strictEqual(typeof info.nodeVersion, 'string');
+
+    const cfgRes = await fetch(base + '/config.js');
+    assert.strictEqual(cfgRes.status, 200);
+    assert.strictEqual(cfgRes.headers.get('cache-control'), 'no-store');
+  } finally {
+    server.close();
+  }
+});
+
+test('simulate-error returns 500 and metrics expose 500 count, histogram, and app_info', async () => {
+  const server = app.listen(0);
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+
+    const errRes = await fetch(base + '/simulate-error');
+    assert.strictEqual(errRes.status, 500);
+    const errBody = await errRes.json();
+    assert.strictEqual(typeof errBody.error, 'string');
+
+    const metricsRes = await fetch(base + '/metrics');
+    assert.strictEqual(metricsRes.status, 200);
+    const metrics = await metricsRes.text();
+    assert.ok(metrics.includes('http_request_duration_seconds'));
+    assert.ok(metrics.includes('app_info{version="'));
+    assert.match(metrics, /http_requests_total\{[^}]*route="\/simulate-error"[^}]*status="500"[^}]*\}/);
+  } finally {
+    server.close();
+  }
+});
+
+test('unknown /api/* route returns JSON 404', async () => {
+  const server = app.listen(0);
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const res = await fetch(base + '/api/does-not-exist');
+    assert.strictEqual(res.status, 404);
+    const body = await res.json();
+    assert.strictEqual(body.error, 'Not found');
+  } finally {
+    server.close();
+  }
+});
