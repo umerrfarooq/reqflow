@@ -1,11 +1,14 @@
 # Build context = repo root:  docker build -f docker/Dockerfile .
-FROM node:20-alpine AS build
+FROM node:20.19-alpine AS build
 WORKDIR /app
 COPY src/package*.json ./
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 COPY src/ ./
 
-FROM node:20-alpine AS runtime
+FROM node:20.19-alpine AS runtime
+LABEL org.opencontainers.image.title="ReqFlow" \
+      org.opencontainers.image.description="Requirements & IEEE-830 SRS Platform" \
+      org.opencontainers.image.source="https://github.com/umerrfarooq/reqflow"
 ENV NODE_ENV=production PORT=3000
 # Runtime ko npm/yarn/corepack ki zaroorat nahi: attack surface kam, scan clean
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
