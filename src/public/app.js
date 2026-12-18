@@ -4,6 +4,29 @@
   const msg = (t) => { $('#msg').textContent = t || ''; };
   const cfg = window.APP_CONFIG || {};
 
+  const THEME_KEY = 'reqflow.theme';
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    const btn = $('#btn-theme');
+    if (btn) btn.textContent = theme === 'dark' ? 'Light Mode' : 'Dark Mode';
+  }
+  (function initTheme() {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch (_e) { /* ignore */ }
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const initial = window.ReqTheme ? window.ReqTheme.resolveTheme(saved, prefersDark) : (saved || (prefersDark ? 'dark' : 'light'));
+    applyTheme(initial);
+    const btn = $('#btn-theme');
+    if (btn) {
+      btn.onclick = () => {
+        const current = document.documentElement.getAttribute('data-theme') || 'light';
+        const next = window.ReqTheme ? window.ReqTheme.nextTheme(current) : (current === 'dark' ? 'light' : 'dark');
+        applyTheme(next);
+        try { localStorage.setItem(THEME_KEY, next); } catch (_e) { /* ignore */ }
+      };
+    }
+  })();
+
   fetch('/api/version').then((r) => r.json()).then((d) => {
     $('#ver').textContent = 'App Version: ' + d.version;
   }).catch(() => {});
