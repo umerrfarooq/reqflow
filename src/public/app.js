@@ -27,8 +27,8 @@
     }
   })();
 
-  fetch('/api/version').then((r) => r.json()).then((d) => {
-    $('#ver').textContent = 'App Version: ' + d.version;
+  fetch('/api/info').then((r) => r.json()).then((d) => {
+    $('#ver').textContent = 'App Version: ' + d.version + (d.hostname ? ' | Pod: ' + d.hostname : '');
   }).catch(() => {});
 
   const VIEWS = ['view-landing', 'view-projects', 'view-profile', 'view-workspace'];
