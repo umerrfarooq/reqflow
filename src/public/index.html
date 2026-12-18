@@ -12,14 +12,17 @@
   <nav class="navbar">
     <div class="nav-inner">
       <div class="brand" id="nav-brand">ReqFlow</div>
-      <div class="nav-links hidden" id="nav-guest">
-        <button class="ghost" id="btn-show-login">Log in</button>
-        <button id="btn-show-signup">Sign up</button>
-      </div>
-      <div class="nav-links hidden" id="nav-auth">
-        <button class="ghost" id="btn-nav-projects">Projects</button>
-        <button class="ghost" id="btn-nav-profile">Profile</button>
-        <button class="ghost del-text" id="btn-logout">Log out</button>
+      <div class="nav-right">
+        <button type="button" class="ghost btn-sm" id="btn-theme" aria-label="Toggle dark mode">Dark Mode</button>
+        <div class="nav-links hidden" id="nav-guest">
+          <button class="ghost" id="btn-show-login">Log in</button>
+          <button id="btn-show-signup">Sign up</button>
+        </div>
+        <div class="nav-links hidden" id="nav-auth">
+          <button class="ghost" id="btn-nav-projects">Projects</button>
+          <button class="ghost" id="btn-nav-profile">Profile</button>
+          <button class="ghost del-text" id="btn-logout">Log out</button>
+        </div>
       </div>
     </div>
   </nav>
@@ -138,6 +141,8 @@
             <option value="in_progress">In progress</option>
             <option value="done">Done</option>
           </select>
+          <button type="button" class="ghost" id="btn-export-csv">Export CSV</button>
+          <button type="button" class="ghost" id="btn-export-json">Export JSON</button>
         </div>
         <ul id="list"></ul>
       </div>
@@ -358,6 +363,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
   <script src="/config.js"></script>
+  <script src="theme.js"></script>
+  <script src="req-stats.js"></script>
+  <script src="req-export.js"></script>
   <script src="srs-export.js"></script>
   <script src="app.js"></script>
 </body>
