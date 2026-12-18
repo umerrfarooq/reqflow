@@ -32,6 +32,64 @@ jobs:
           path: src/coverage.txt
           retention-days: 7
 
+  lint-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hadolint Dockerfile
+        uses: hadolint/hadolint-action@v3.4.0
+        with:
+          dockerfile: docker/Dockerfile
+          failure-threshold: error
+      - name: Yamllint k8s, monitoring, and workflows
+        run: |
+          pip install --no-cache-dir yamllint==1.35.1
+          yamllint -d "{extends: default, rules: {line-length: {max: 160}, document-start: disable, truthy: {check-keys: false}}}" k8s/ monitoring/ .github/workflows/
+      - name: Set up Kubeconform
+        uses: bmuschko/setup-kubeconform@v1
+        with:
+          kubeconform-version: "0.6.7"
+      - name: Validate Kubernetes manifests
+        run: kubeconform -summary -ignore-missing-schemas k8s/
+
+  pr-build-scan-smoke:
+    needs: test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build PR image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          load: true
+          tags: reqflow:pr-${{ github.run_id }}
+          cache-from: type=gha
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: reqflow:pr-${{ github.run_id }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Container smoke test
+        run: |
+          set -e
+          docker run -d --name reqflow-smoke -p 3000:3000 \
+            -e SUPABASE_URL=https://example.supabase.co \
+            -e SUPABASE_ANON_KEY=dummy-anon-key \
+            reqflow:pr-${{ github.run_id }}
+          trap 'docker rm -f reqflow-smoke || true' EXIT
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:3000/health > /tmp/health.json; then break; fi
+            sleep 1
+          done
+          cat /tmp/health.json
+          export EXPECTED_VER="$(node -e "console.log(require('./src/version.js'))")"
+          node -e "const h=JSON.parse(require('fs').readFileSync('/tmp/health.json','utf8')); if(h.status!=='ok') throw new Error('Bad status: '+h.status); if(h.version!==process.env.EXPECTED_VER) throw new Error('Version mismatch: '+h.version);"
+
   build-scan-push:
     needs: test
     if: github.event_name == 'push'
