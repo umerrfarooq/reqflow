@@ -1,4 +1,4 @@
-# ReqFlow — DevOps MVP (Phase 2)
+# ReqFlow
 
 ReqFlow is a requirements management web application deployed on a lightweight Kubernetes cluster (**K3s**) running on **AWS EC2**, complete with automated **CI/CD**, **Prometheus** metrics, **Loki** log aggregation, **Grafana** observability dashboards, and automated alerting.
 
@@ -145,15 +145,6 @@ reqflow/
 │   └── version.js               # App version string for live CI/CD verification
 └── supabase/schema.sql          # Initial database schema
 ```
-
----
-
-## Team Contributions
-
-| Team Member | Role / Area | Key Contributions |
-| :--- | :--- | :--- |
-| **Member 1 (Umer Farooq)** | Core App, AWS K3s & Base CI/CD | Initial Express/Supabase app, SRS export, K3s cluster setup, base GitHub Actions pipeline |
-| **Member 2 (Team Member)** | Features, Hardening & Observability | *Placeholder — add branch/PR links and summary of contributions* |
 
 ---
 
