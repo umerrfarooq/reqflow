@@ -10,3 +10,23 @@ spec:
           for: 2m
           labels: { severity: critical }
           annotations: { summary: "ReqFlow 5xx error rate above 5% for 2 minutes" }
+        - alert: ReqFlowHighLatencyP95
+          expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{namespace="reqflow"}[5m])) by (le)) > 1
+          for: 5m
+          labels: { severity: warning }
+          annotations: { summary: "ReqFlow P95 HTTP latency above 1s for 5 minutes" }
+        - alert: ReqFlowPodNotReady
+          expr: kube_pod_status_ready{namespace="reqflow", condition="true"} == 0
+          for: 2m
+          labels: { severity: critical }
+          annotations: { summary: "ReqFlow pod {{ $labels.pod }} is not ready for 2 minutes" }
+        - alert: ReqFlowPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="reqflow"}[15m]) > 2
+          for: 2m
+          labels: { severity: warning }
+          annotations: { summary: "ReqFlow pod {{ $labels.pod }} restarted more than 2 times in 15 minutes" }
+        - alert: ReqFlowTargetDown
+          expr: up{namespace="reqflow"} == 0
+          for: 1m
+          labels: { severity: critical }
+          annotations: { summary: "ReqFlow scrape target {{ $labels.pod }} is down for 1 minute" }
